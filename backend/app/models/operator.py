@@ -1,4 +1,4 @@
-
+from sqlalchemy.dialects.mysql import BIGINT
 from sqlalchemy import (
     BigInteger,
     String,
@@ -16,10 +16,10 @@ class Operator(Base):
     __tablename__ = "operators"
 
     operator_id: Mapped[int] = mapped_column(
-        BigInteger(unsigned=True),
-        primary_key=True,
-        autoincrement=True
-    )
+    BIGINT(unsigned=True),
+    primary_key=True,
+    autoincrement=True
+)
 
     operator_name: Mapped[str] = mapped_column(
         String(150),
@@ -51,3 +51,5 @@ class Operator(Base):
         TIMESTAMP,
         server_default=text("CURRENT_TIMESTAMP")
     )
+
+

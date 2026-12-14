@@ -1,0 +1,26 @@
+
+.success-message {
+  color: #15803d;
+  background: #ecfdf5;
+  padding: 10px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.auth-card h2 {
+  text-align: center;
+  margin: 10px 0;
+}
+
+.auth-card form {
+  margin-top: 20px;
+}
+
+.auth-card input {
+  display: block;
+}
+
+.auth-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

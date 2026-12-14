@@ -1,4 +1,4 @@
-
+from sqlalchemy.dialects.mysql import BIGINT, INTEGER
 from sqlalchemy import (
     BigInteger,
     String,
@@ -17,20 +17,20 @@ class Driver(Base):
     __tablename__ = "drivers"
 
     driver_id: Mapped[int] = mapped_column(
-        BigInteger(unsigned=True),
+       BIGINT(unsigned=True),
         primary_key=True,
         autoincrement=True
     )
 
     user_id: Mapped[int] = mapped_column(
-        BigInteger(unsigned=True),
+        BIGINT(unsigned=True),
         ForeignKey("users.user_id"),
         unique=True,
         nullable=False
     )
 
     operator_id: Mapped[int] = mapped_column(
-        BigInteger(unsigned=True),
+        BIGINT(unsigned=True),
         ForeignKey("operators.operator_id"),
         nullable=False
     )
@@ -51,3 +51,6 @@ class Driver(Base):
         TIMESTAMP,
         server_default=text("CURRENT_TIMESTAMP")
     )
+
+
+

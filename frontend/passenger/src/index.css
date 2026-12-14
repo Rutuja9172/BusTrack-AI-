@@ -1,0 +1,320 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f6fb;
+  color: #172033;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 450px;
+  background: white;
+  padding: 35px;
+  border-radius: 14px;
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.07);
+}
+
+.auth-card h1 {
+  text-align: center;
+  color: #1769e0;
+  margin: 0 0 8px;
+  font-size: 34px;
+}
+
+.subtitle,
+.footer {
+  text-align: center;
+  color: #64748b;
+}
+
+.tabs {
+  display: flex;
+  gap: 10px;
+  margin: 28px 0;
+}
+
+.tabs button {
+  flex: 1;
+  padding: 12px;
+  background: white;
+  border: 1px solid #dbe3ef;
+  border-radius: 7px;
+}
+
+.tabs button.active,
+.submit {
+  background: #1769e0;
+  color: white;
+  border: 1px solid #1769e0;
+}
+
+.auth-card label,
+.panel label {
+  display: block;
+  font-weight: 600;
+  margin: 15px 0 7px;
+}
+
+.auth-card input,
+.panel input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 7px;
+  outline: none;
+}
+
+input:focus {
+  border-color: #1769e0;
+}
+
+.submit {
+  width: 100%;
+  padding: 13px;
+  border-radius: 7px;
+  margin-top: 20px;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #dc2626;
+  font-size: 14px;
+  margin-top: 14px;
+}
+
+.footer {
+  margin-top: 20px;
+}
+
+.dashboard {
+  min-height: 100vh;
+}
+
+.navbar {
+  background: white;
+  padding: 16px 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.navbar h2 {
+  color: #1769e0;
+  margin: 0 0 5px;
+}
+
+.navbar span {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.nav-user button {
+  background: #1769e0;
+  color: white;
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 18px;
+}
+
+.content {
+  width: 92%;
+  max-width: 1150px;
+  margin: 30px auto;
+}
+
+.welcome {
+  margin-bottom: 24px;
+}
+
+.welcome h1 {
+  margin-bottom: 7px;
+}
+
+.welcome p,
+.panel > p {
+  color: #64748b;
+}
+
+.panel {
+  background: white;
+  padding: 24px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  box-shadow: 0 3px 15px rgba(0, 0, 0, 0.04);
+}
+
+.panel h2 {
+  margin-top: 0;
+}
+
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+}
+
+.panel-heading p {
+  color: #64748b;
+}
+
+.connection {
+  background: #eaf3ff;
+  color: #1769e0 !important;
+  padding: 8px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.bus-selector {
+  max-width: 250px;
+  margin-bottom: 18px;
+}
+
+.map-container {
+  height: 430px;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.map {
+  height: 100%;
+  width: 100%;
+}
+
+.location-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 25px;
+  margin-top: 15px;
+  font-size: 14px;
+}
+
+.notice {
+  background: #fff7ed;
+  color: #9a3412;
+  padding: 12px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.stop-list {
+  margin-top: 18px;
+}
+
+.stop-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #e5eaf1;
+}
+
+.stop-item p {
+  color: #64748b;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
+.stop-item span {
+  color: #15803d;
+  font-size: 13px;
+}
+
+.eta-form {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  align-items: end;
+}
+
+.eta-form .submit {
+  grid-column: 1 / -1;
+}
+
+.eta-result {
+  background: #eff6ff;
+  padding: 16px;
+  border-radius: 8px;
+  margin-top: 18px;
+  color: #1e40af;
+}
+
+.eta-result p {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 650px) {
+  .auth-card {
+    padding: 24px;
+  }
+
+  .navbar {
+    padding: 14px;
+  }
+
+  .nav-user {
+    gap: 8px;
+  }
+
+  .content {
+    width: 94%;
+  }
+
+  .panel {
+    padding: 17px;
+  }
+
+  .panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .map-container {
+    height: 350px;
+  }
+
+  .eta-form {
+    grid-template-columns: 1fr;
+  }
+
+  .location-info {
+    flex-direction: column;
+    gap: 5px;
+  }
+}
