@@ -4,3 +4,10 @@ sqlalchemy
 pymysql
 python-dotenv
 pydantic-settings
+python-jose[cryptography]
+bcrypt
+scikit-learn
+numpy
+joblib
+websockets
+cryptography
