@@ -1,393 +1,388 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import {
+  MapContainer,
+  TileLayer,
+  CircleMarker,
+  Polyline,
+  Popup,
+  useMap,
+} from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import "./App.css";
 
-const API = (
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const WS_BASE = API.replace(/^http/, "ws");
 
-const getRole = (user) =>
-  String(user?.role || "").trim().toUpperCase();
+const busIcon = new L.DivIcon({
+  html: `<div style="font-size:28px;line-height:28px;">🚌</div>`,
+  className: "",
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+});
+
+function RecenterMap({ location, follow }) {
+  const map = useMap();
+  useEffect(() => {
+    if (location && follow) {
+      map.setView([Number(location.latitude), Number(location.longitude)], 15);
+    }
+  }, [location, map, follow]);
+  return null;
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [mode, setMode] = useState("register");
+  const [token, setToken] = useState(localStorage.getItem("passenger_token") || "");
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("passenger_user") || "null");
+    } catch { return null; }
+  });
 
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [authError, setAuthError] = useState("");
 
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [buses, setBuses] = useState([]);
+  const [selectedBus, setSelectedBus] = useState("");
+  const [location, setLocation] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [follow, setFollow] = useState(true);
 
-  // Check existing passenger session
-  useEffect(() => {
-    async function checkSession() {
-      const token = localStorage.getItem("passenger_token");
+  // ETA states
+  const [destLat, setDestLat] = useState("17.6599");
+  const [destLng, setDestLng] = useState("75.9064");
+  const [traffic, setTraffic] = useState("1.2");
+  const [etaResult, setEtaResult] = useState(null);
+  const [etaLoading, setEtaLoading] = useState(false);
+  const [etaError, setEtaError] = useState("");
 
-      if (!token) {
-        setCheckingSession(false);
-        return;
-      }
+  const wsRef = useRef(null);
 
-      try {
-        const response = await axios.get(`${API}/api/auth/me`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+  const authHeaders = useCallback(() => {
+    const t = token || localStorage.getItem("passenger_token");
+    return t ? { Authorization: `Bearer ${t}` } : {};
+  }, [token]);
 
-        const loggedUser = response.data;
-
-        if (getRole(loggedUser) !== "PASSENGER") {
-          throw new Error("This account is not a passenger account.");
-        }
-
-        setUser(loggedUser);
-      } catch (err) {
-        localStorage.removeItem("passenger_token");
-        localStorage.removeItem("passenger_user");
-      } finally {
-        setCheckingSession(false);
-      }
-    }
-
-    checkSession();
-  }, []);
-
-  // Passenger registration
-  async function handleRegister(e) {
+  // ---------- Login ----------
+  const handleLogin = async (e) => {
     e.preventDefault();
-
-    setError("");
-    setMessage("");
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Password must contain at least 8 characters.");
-      return;
-    }
-
-    setLoading(true);
-
+    setAuthError("");
     try {
-      await axios.post(`${API}/api/auth/register`, {
-        full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim() || null,
-        password,
-        role: "PASSENGER",
-      });
+      const res = await axios.post(`${API}/api/auth/login`, { email, password });
+      const data = res.data;
+      const accessToken = data.access_token || data.token;
+      const userInfo = data.user || null;
 
-      setMessage("Registration successful! Please log in.");
-
-      setMode("login");
-      setPassword("");
-      setConfirmPassword("");
-      setFullName("");
-      setPhone("");
+      localStorage.setItem("passenger_token", accessToken);
+      if (userInfo) localStorage.setItem("passenger_user", JSON.stringify(userInfo));
+      setToken(accessToken);
+      setUser(userInfo);
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        "Registration failed. Please try again."
-      );
-    } finally {
-      setLoading(false);
+      setAuthError(err.response?.data?.detail || "Login failed. Check credentials.");
     }
-  }
+  };
 
-  // Passenger login
-  async function handleLogin(e) {
-    e.preventDefault();
-
-    setError("");
-    setMessage("");
-    setLoading(true);
-
-    try {
-      const response = await axios.post(`${API}/api/auth/login`, {
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      const data = response.data;
-      const loggedUser = data?.user;
-      const token = data?.access_token;
-
-      // Validate API response
-      if (!loggedUser || !token) {
-        setError(
-          "Invalid login response from server. Please check the backend API."
-        );
-        return;
-      }
-
-      // Normalize role
-      const role = getRole(loggedUser);
-
-      // Passenger-only login
-      if (role !== "PASSENGER") {
-        localStorage.removeItem("passenger_token");
-        localStorage.removeItem("passenger_user");
-
-        setError(
-          `Access denied. Server returned role: ${role || "UNKNOWN"}. Please use a passenger account.`
-        );
-        return;
-      }
-
-      // Save passenger session
-      localStorage.setItem("passenger_token", token);
-      localStorage.setItem(
-        "passenger_user",
-        JSON.stringify(loggedUser)
-      );
-
-      setUser(loggedUser);
-      setPassword("");
-      setError("");
-      setMessage("Login successful!");
-
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        "Login failed. Check your email and password."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // Logout
-  function logout() {
+  const handleLogout = () => {
     localStorage.removeItem("passenger_token");
     localStorage.removeItem("passenger_user");
-
+    setToken("");
     setUser(null);
-    setMode("login");
-    setEmail("");
-    setPassword("");
-    setError("");
-    setMessage("");
-  }
+  };
 
-  if (checkingSession) {
+  // ---------- Load buses ----------
+  const loadBuses = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API}/api/buses/`, { headers: authHeaders() });
+      const records = Array.isArray(res.data) ? res.data : [];
+      setBuses(records);
+      if (records.length > 0) {
+        setSelectedBus((cur) =>
+          cur && records.some((b) => String(b.bus_id) === cur)
+            ? cur
+            : String(records[0].bus_id)
+        );
+      }
+    } catch (err) {
+      console.error("Load buses:", err);
+    }
+  }, [authHeaders]);
+
+  useEffect(() => {
+    if (token) loadBuses();
+  }, [token, loadBuses]);
+
+  // ---------- Load latest + history + WebSocket ----------
+  const loadGps = useCallback(async (busId) => {
+    if (!busId) return;
+    try {
+      const [latest, hist] = await Promise.allSettled([
+        axios.get(`${API}/api/bus-locations/bus/${busId}/latest`, { headers: authHeaders() }),
+        axios.get(`${API}/api/bus-locations/bus/${busId}/history?limit=50`, { headers: authHeaders() }),
+      ]);
+      if (latest.status === "fulfilled") setLocation(latest.value.data);
+      else setLocation(null);
+
+      if (hist.status === "fulfilled") {
+        setHistory(Array.isArray(hist.value.data) ? hist.value.data : []);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }, [authHeaders]);
+
+  useEffect(() => {
+    if (!token || !selectedBus) return;
+
+    loadGps(selectedBus);
+    const poll = setInterval(() => loadGps(selectedBus), 15000);
+
+    if (wsRef.current) {
+      try { wsRef.current.close(); } catch {}
+    }
+    const ws = new WebSocket(`${WS_BASE}/ws/bus/${selectedBus}`);
+    wsRef.current = ws;
+
+    ws.onopen = () => setWsConnected(true);
+    ws.onclose = () => setWsConnected(false);
+    ws.onerror = () => setWsConnected(false);
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "bus_location_updated") {
+          setLocation(msg);
+          setHistory((prev) => {
+            if (prev.some((x) => x.location_id === msg.location_id)) return prev;
+            return [msg, ...prev].slice(0, 50);
+          });
+        }
+      } catch {}
+    };
+
+    return () => {
+      clearInterval(poll);
+      try { ws.close(); } catch {}
+    };
+  }, [token, selectedBus, loadGps]);
+
+  // ---------- ETA calculation ----------
+  const calculateETA = async () => {
+    if (!location) {
+      setEtaError("आधी बसचं live GPS लोकेशन यायला हवं.");
+      return;
+    }
+    setEtaError("");
+    setEtaLoading(true);
+    setEtaResult(null);
+    try {
+      const distance = haversineKm(
+        Number(location.latitude),
+        Number(location.longitude),
+        Number(destLat),
+        Number(destLng)
+      );
+      const speed = Number(location.speed_kmh) > 0 ? Number(location.speed_kmh) : 25;
+      const now = new Date();
+
+      const res = await axios.post(
+        `${API}/api/eta/predict`,
+        {
+          distance_km: Number(distance.toFixed(2)),
+          speed_kmh: Number(speed.toFixed(1)),
+          hour: now.getHours(),
+          day_of_week: now.getDay(),
+          traffic_factor: Number(traffic),
+        },
+        { headers: authHeaders() }
+      );
+      setEtaResult({ ...res.data, distance_km: distance.toFixed(2), speed_used: speed.toFixed(1) });
+    } catch (err) {
+      setEtaError(err.response?.data?.detail || "ETA calculation failed.");
+    } finally {
+      setEtaLoading(false);
+    }
+  };
+
+  // ---------- Login Screen ----------
+  if (!token) {
     return (
-      <div className="auth-page">
-        Checking passenger session...
+      <div className="login-wrap">
+        <form className="login-card" onSubmit={handleLogin}>
+          <h1>🚌 BusTrack AI</h1>
+          <p>Passenger Portal — Live Bus Tracking</p>
+          {authError && <div className="error">{authError}</div>}
+          <label>Email</label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="passenger1@example.com"
+            required
+          />
+          <label>Password</label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="तुझा पासवर्ड"
+            required
+          />
+          <button type="submit">Login</button>
+        </form>
       </div>
     );
   }
 
-  // Registration and login screens
-  if (!user) {
-    return (
-      <main className="auth-page">
-        <section className="auth-card">
-          <h1>🚌 BusTrack AI</h1>
+  const hasCoords =
+    location &&
+    Number.isFinite(Number(location.latitude)) &&
+    Number.isFinite(Number(location.longitude));
 
-          <p className="subtitle">
-            Your Smart Public Transport Companion
-          </p>
+  const mapCenter = hasCoords
+    ? [Number(location.latitude), Number(location.longitude)]
+    : [17.6599, 75.9064];
 
-          <div className="tabs">
-            <button
-              type="button"
-              className={mode === "register" ? "active" : ""}
-              onClick={() => {
-                setMode("register");
-                setError("");
-                setMessage("");
-              }}
-            >
-              Register
-            </button>
+  const trail = history
+    .slice()
+    .reverse()
+    .map((h) => [Number(h.latitude), Number(h.longitude)])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
 
-            <button
-              type="button"
-              className={mode === "login" ? "active" : ""}
-              onClick={() => {
-                setMode("login");
-                setError("");
-                setMessage("");
-              }}
-            >
-              Login
-            </button>
-          </div>
+  const selectedBusInfo = buses.find((b) => String(b.bus_id) === selectedBus);
 
-          <h2>
-            {mode === "register"
-              ? "Create Passenger Account"
-              : "Passenger Login"}
-          </h2>
-
-          <p className="subtitle">
-            {mode === "register"
-              ? "Register to access BusTrack AI services."
-              : "Welcome back! Login to continue."}
-          </p>
-
-          <form
-            onSubmit={
-              mode === "register"
-                ? handleRegister
-                : handleLogin
-            }
-          >
-            {mode === "register" && (
-              <>
-                <label>Full Name *</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  minLength={2}
-                  maxLength={100}
-                  required
-                />
-
-                <label>Phone Number</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Enter your phone number"
-                  maxLength={20}
-                />
-              </>
-            )}
-
-            <label>Email Address *</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
-              maxLength={150}
-              autoComplete="email"
-              required
-            />
-
-            <label>Password *</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              minLength={8}
-              maxLength={72}
-              autoComplete={
-                mode === "register"
-                  ? "new-password"
-                  : "current-password"
-              }
-              required
-            />
-
-            {mode === "register" && (
-              <>
-                <label>Confirm Password *</label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) =>
-                    setConfirmPassword(e.target.value)
-                  }
-                  placeholder="Re-enter your password"
-                  minLength={8}
-                  maxLength={72}
-                  autoComplete="new-password"
-                  required
-                />
-              </>
-            )}
-
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-
-            {message && (
-              <p className="success-message" role="status">
-                {message}
-              </p>
-            )}
-
-            <button
-              className="submit"
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "Please wait..."
-                : mode === "register"
-                  ? "Create Account"
-                  : "Login"}
-            </button>
-          </form>
-
-          <p className="footer">
-            By continuing, you agree to use BusTrack AI responsibly.
-          </p>
-        </section>
-      </main>
-    );
-  }
-
-  // Passenger dashboard
   return (
-    <main className="dashboard">
-      <nav className="navbar">
-        <div>
-          <h2>🚌 BusTrack AI</h2>
-          <span>Passenger Portal</span>
+    <div className="passenger-page">
+      <header className="topbar">
+        <div className="brand">🚌 BusTrack AI — Passenger</div>
+        <div className="right">
+          <span>{user?.full_name || user?.email || "Passenger"}</span>
+          <button onClick={handleLogout}>Logout</button>
+        </div>
+      </header>
+
+      <main className="content">
+        <div className="controls">
+          <label>Select Bus:</label>
+          <select value={selectedBus} onChange={(e) => setSelectedBus(e.target.value)}>
+            {buses.length === 0 && <option value="">No buses</option>}
+            {buses.map((b) => (
+              <option key={b.bus_id} value={String(b.bus_id)}>
+                {b.bus_number} {b.registration_number ? `— ${b.registration_number}` : ""}
+              </option>
+            ))}
+          </select>
+          <span className={`badge ${wsConnected ? "live" : "off"}`}>
+            {wsConnected ? "● LIVE (WS)" : "○ POLLING"}
+          </span>
+          <button onClick={() => setFollow((f) => !f)}>
+            {follow ? "🎯 Following" : "Free Pan"}
+          </button>
         </div>
 
-        <div className="nav-user">
-          <span>{user.full_name}</span>
-          <button onClick={logout}>Logout</button>
-        </div>
-      </nav>
-
-      <section className="content">
-        <div className="welcome">
-          <h1>Welcome, {user.full_name}!</h1>
-          <p>Your public transport journey starts here.</p>
+        <div className="stats">
+          <div><span>Bus</span><strong>{selectedBusInfo?.bus_number || selectedBus || "-"}</strong></div>
+          <div><span>Speed</span><strong>{location?.speed_kmh != null ? `${Number(location.speed_kmh).toFixed(1)} km/h` : "-"}</strong></div>
+          <div><span>Latitude</span><strong>{hasCoords ? Number(location.latitude).toFixed(6) : "-"}</strong></div>
+          <div><span>Longitude</span><strong>{hasCoords ? Number(location.longitude).toFixed(6) : "-"}</strong></div>
         </div>
 
-        <div className="panel">
-          <h2>Passenger Profile</h2>
-
-          <p><strong>Name:</strong> {user.full_name}</p>
-          <p><strong>Email:</strong> {user.email}</p>
-          <p><strong>Phone:</strong> {user.phone || "Not provided"}</p>
-          <p><strong>Account Type:</strong> {user.role}</p>
-          <p>
-            <strong>Status:</strong>{" "}
-            {user.is_active ? "Active" : "Inactive"}
-          </p>
+        <div className="map-card">
+          {!hasCoords && (
+            <div className="map-empty">या बसचं अजून GPS लोकेशन आलेलं नाही.</div>
+          )}
+          <MapContainer center={mapCenter} zoom={14} style={{ height: "420px", width: "100%" }}>
+            <TileLayer
+              attribution="&copy; OpenStreetMap contributors"
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <RecenterMap location={location} follow={follow} />
+            {trail.length > 1 && (
+              <Polyline positions={trail} pathOptions={{ color: "#2563eb", weight: 4 }} />
+            )}
+            {hasCoords && (
+              <CircleMarker
+                center={mapCenter}
+                radius={12}
+                pathOptions={{ color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 0.9 }}
+              >
+                <Popup>
+                  🚌 {selectedBusInfo?.bus_number} <br />
+                  Speed: {location?.speed_kmh ?? "-"} km/h
+                </Popup>
+              </CircleMarker>
+            )}
+          </MapContainer>
         </div>
 
-        <div className="panel">
-          <h2>Welcome to BusTrack AI</h2>
-          <p>
-            Your passenger account is ready. Bus search, live tracking,
-            nearby stops and arrival prediction will be connected here.
-          </p>
+        <div className="eta-card">
+          <h2>🤖 ETA Prediction</h2>
+          <div className="eta-grid">
+            <div>
+              <label>Destination Lat</label>
+              <input value={destLat} onChange={(e) => setDestLat(e.target.value)} />
+            </div>
+            <div>
+              <label>Destination Lng</label>
+              <input value={destLng} onChange={(e) => setDestLng(e.target.value)} />
+            </div>
+            <div>
+              <label>Traffic Factor (1.0 = normal)</label>
+              <input value={traffic} onChange={(e) => setTraffic(e.target.value)} />
+            </div>
+            <div className="eta-btn-wrap">
+              <button onClick={calculateETA} disabled={etaLoading || !hasCoords}>
+                {etaLoading ? "Calculating..." : "Calculate ETA"}
+              </button>
+            </div>
+          </div>
+          {etaError && <div className="error">{etaError}</div>}
+          {etaResult && (
+            <div className="eta-result">
+              <strong>⏱ ETA: {etaResult.estimated_travel_time_minutes} minutes</strong>
+              <span> (Distance: {etaResult.distance_km} km, Speed: {etaResult.speed_used} km/h, Method: {etaResult.method || "RULE_BASED"})</span>
+            </div>
+          )}
         </div>
-      </section>
-    </main>
+
+        <div className="history-card">
+          <h2>Recent GPS History</h2>
+          {history.length === 0 ? (
+            <p className="empty">No history yet.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th><th>Lat</th><th>Lng</th><th>Speed</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.slice(0, 20).map((h, i) => (
+                  <tr key={h.location_id ?? i}>
+                    <td>{i + 1}</td>
+                    <td>{Number(h.latitude).toFixed(5)}</td>
+                    <td>{Number(h.longitude).toFixed(5)}</td>
+                    <td>{h.speed_kmh != null ? Number(h.speed_kmh).toFixed(1) : "-"}</td>
+                    <td>{h.recorded_at ? new Date(h.recorded_at).toLocaleTimeString() : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }

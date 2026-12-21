@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BusTrack AI — Live Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; z-index: 1; }
+    .panel {
+      position: absolute; z-index: 1000; top: 12px; left: 12px; right: 12px;
+      background: #fff; border-radius: 14px; padding: 12px 14px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.18); display: flex; flex-wrap: wrap;
+      gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .title { font-weight: 800; color: #1e40af; font-size: 16px; }
+    select { padding: 8px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: #334155; }
+    .stats b { color: #0f172a; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+    .live { background: #dcfce7; color: #166534; }
+    .off { background: #fef3c7; color: #92400e; }
+    .bus-icon { font-size: 28px; line-height: 28px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="panel">
+    <div>
+      <div class="title">📍 BusTrack AI — Live Tracking</div>
+      <div class="stats">
+        <span>Bus: <b id="busLabel">BUS-003</b></span>
+        <span>Speed: <b id="speed">-</b> km/h</span>
+        <span>Updated: <b id="updated">-</b></span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <select id="busSelect">
+        <option value="2">BUS-003 (bus_id 2)</option>
+        <option value="3">BUS-004 (bus_id 3)</option>
+        <option value="1">BUS-001 (bus_id 1)</option>
+      </select>
+      <span id="wsBadge" class="badge off">○ WAITING</span>
+      <button id="followBtn" style="padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#dbeafe;cursor:pointer;">🎯 Follow</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API = window.location.origin;
+    const WS_BASE = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+
+    const map = L.map("map").setView([17.6599, 75.9064], 13); // Solapur default
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const busIcon = L.divIcon({
+      html: '<div class="bus-icon">🚌</div>',
+      className: "",
+      iconSize: [32, 32],
+      iconAnchor: [16, 16]
+    });
+
+    let marker = null;
+    let trailLine = null;
+    let trail = [];
+    let ws = null;
+    let follow = true;
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function setWsBadge(live) {
+      const b = $("wsBadge");
+      b.className = "badge " + (live ? "live" : "off");
+      b.innerText = live ? "● LIVE WS" : "○ POLLING";
+    }
+
+    function updateView(loc) {
+      if (!loc || loc.latitude == null || loc.longitude == null) return;
+      const lat = Number(loc.latitude), lng = Number(loc.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      if (!marker) {
+        marker = L.marker([lat, lng], { icon: busIcon }).addTo(map);
+      } else {
+        marker.setLatLng([lat, lng]);
+      }
+      marker.bindPopup(`🚌 Speed: ${loc.speed_kmh ?? "-"} km/h<br>${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+
+      trail.push([lat, lng]);
+      if (trail.length > 300) trail.shift();
+      if (!trailLine) {
+        trailLine = L.polyline(trail, { color: "#2563eb", weight: 4 }).addTo(map);
+      } else {
+        trailLine.setLatLngs(trail);
+      }
+
+      if (follow) map.setView([lat, lng], Math.max(map.getZoom(), 15));
+
+      $("speed").innerText = loc.speed_kmh != null ? Number(loc.speed_kmh).toFixed(1) : "-";
+      $("updated").innerText = loc.recorded_at
+        ? new Date(loc.recorded_at).toLocaleTimeString()
+        : new Date().toLocaleTimeString();
+    }
+
+    async function loadInitial(busId) {
+      try {
+        const [latest, hist] = await Promise.all([
+          fetch(`${API}/api/bus-locations/bus/${busId}/latest`).then(r => r.ok ? r.json() : null),
+          fetch(`${API}/api/bus-locations/bus/${busId}/history?limit=100`).then(r => r.ok ? r.json() : [])
+        ]);
+        trail = [];
+        if (Array.isArray(hist)) {
+          const ordered = hist.slice().reverse();
+          ordered.forEach(row => {
+            trail.push([Number(row.latitude), Number(row.longitude)]);
+          });
+          if (trail.length > 1) {
+            if (trailLine) trailLine.setLatLngs(trail);
+            else trailLine = L.polyline(trail, { color: "#2563eb", weight: 4 }).addTo(map);
+          }
+        }
+        if (latest) updateView(latest);
+      } catch (e) { console.warn(e); }
+    }
+
+    function connectWs(busId) {
+      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+      ws = new WebSocket(`${WS_BASE}/ws/bus/${busId}`);
+      ws.onopen = () => setWsBadge(true);
+      ws.onclose = () => setWsBadge(false);
+      ws.onerror = () => setWsBadge(false);
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === "bus_location_updated") updateView(msg);
+        } catch (_) {}
+      };
+    }
+
+    function startPolling(busId) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`${API}/api/bus-locations/bus/${busId}/latest`);
+          if (res.ok) updateView(await res.json());
+        } catch (_) {}
+      }, 5000);
+    }
+
+    function startAll() {
+      const busId = $("busSelect").value;
+      $("busLabel").innerText = $("busSelect").selectedOptions[0].textContent.split(" ")[0];
+      if (marker) { map.removeLayer(marker); marker = null; }
+      if (trailLine) { map.removeLayer(trailLine); trailLine = null; }
+      trail = [];
+      loadInitial(busId);
+      connectWs(busId);
+      startPolling(busId);
+    }
+
+    $("busSelect").onchange = startAll;
+    $("followBtn").onclick = () => {
+      follow = !follow;
+      $("followBtn").style.background = follow ? "#dbeafe" : "#fff";
+      if (follow && marker) map.setView(marker.getLatLng(), 15);
+    };
+
+    startAll();
+  </script>
+</body>
+</html>

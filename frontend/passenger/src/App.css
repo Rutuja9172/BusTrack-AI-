@@ -1,26 +1,53 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; }
 
-.success-message {
-  color: #15803d;
-  background: #ecfdf5;
-  padding: 10px;
-  border-radius: 7px;
-  font-size: 14px;
-}
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.login-card { background: #fff; padding: 28px; border-radius: 16px; width: 100%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+.login-card h1 { margin: 0 0 4px; color: #1e40af; }
+.login-card p { margin: 0 0 20px; color: #64748b; font-size: 13px; }
+.login-card label { display: block; font-size: 12px; color: #475569; margin: 12px 0 4px; }
+.login-card input { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+.login-card button { width: 100%; margin-top: 18px; padding: 12px; background: #2563eb; color: #fff; border: 0; border-radius: 8px; font-weight: 700; font-size: 15px; cursor: pointer; }
+.error { background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin: 10px 0; }
 
-.auth-card h2 {
-  text-align: center;
-  margin: 10px 0;
-}
+.passenger-page { min-height: 100vh; }
+.topbar { background: #fff; padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; }
+.brand { font-weight: 800; color: #1e40af; font-size: 18px; }
+.topbar .right { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.topbar button { padding: 8px 12px; background: #dc2626; color: #fff; border: 0; border-radius: 8px; cursor: pointer; font-weight: 600; }
 
-.auth-card form {
-  margin-top: 20px;
-}
+.content { max-width: 1150px; margin: 0 auto; padding: 20px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #fff; padding: 14px 16px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 16px; }
+.controls select { padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e1; min-width: 220px; }
+.controls button { padding: 9px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
+.badge { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+.badge.live { background: #dcfce7; color: #166534; }
+.badge.off { background: #fef3c7; color: #92400e; }
 
-.auth-card input {
-  display: block;
-}
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.stats > div { background: #fff; padding: 14px 16px; border-radius: 12px; border: 1px solid #e2e8f0; }
+.stats span { display: block; font-size: 12px; color: #64748b; margin-bottom: 6px; }
+.stats strong { font-size: 17px; color: #0f172a; }
 
-.auth-card button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.map-card { position: relative; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; margin-bottom: 16px; }
+.map-empty { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); background: #fff; padding: 10px 14px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.12); font-size: 13px; }
+
+.eta-card, .history-card { background: #fff; padding: 18px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 16px; }
+.eta-card h2, .history-card h2 { margin: 0 0 14px; font-size: 18px; color: #1e3a8a; }
+.eta-grid { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 12px; align-items: end; }
+.eta-grid label { display: block; font-size: 12px; color: #475569; margin-bottom: 4px; }
+.eta-grid input { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.eta-btn-wrap button { padding: 10px 16px; background: #2563eb; color: #fff; border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; }
+.eta-btn-wrap button:disabled { opacity: .5; cursor: not-allowed; }
+.eta-result { margin-top: 14px; padding: 12px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; color: #1e3a8a; }
+.eta-result span { font-size: 12px; color: #475569; }
+
+.history-card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.history-card th { text-align: left; background: #f1f5f9; padding: 10px 8px; color: #334155; }
+.history-card td { padding: 9px 8px; border-bottom: 1px solid #e2e8f0; color: #475569; }
+.empty { color: #64748b; font-size: 13px; }
+
+@media (max-width: 800px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .eta-grid { grid-template-columns: 1fr 1fr; }
 }

@@ -1,13 +1,145 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>driver-admin</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BusTrack AI — Driver GPS</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; padding: 18px; border-radius: 14px; max-width: 440px; margin: auto; }
+    h1 { font-size: 20px; margin: 0 0 6px; color: #38bdf8; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin: 10px 0 4px; }
+    input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px; box-sizing: border-box; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button { width: 100%; padding: 14px; border: 0; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 12px; }
+    #startBtn { background: #16a34a; color: #fff; }
+    #stopBtn { background: #dc2626; color: #fff; }
+    button:disabled { opacity: .45; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+    .live { background: #064e3b; color: #34d399; }
+    .idle { background: #451a03; color: #fbbf24; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .stat { background: #0f172a; padding: 10px; border-radius: 8px; }
+    .stat span { display: block; font-size: 11px; color: #64748b; }
+    .stat strong { font-size: 15px; }
+    #log { font-size: 12px; color: #94a3b8; margin-top: 10px; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🚌 BusTrack — Driver</h1>
+    <p style="font-size:12px;color:#94a3b8;">URL: <span id="apiLabel"></span></p>
+
+    <div class="row">
+      <div>
+        <label>Bus ID</label>
+        <input id="busId" type="number" value="2" />
+      </div>
+      <div>
+        <label>Trip ID</label>
+        <input id="tripId" type="number" value="2" />
+      </div>
+    </div>
+
+    <button id="startBtn">▶ Start GPS Tracking</button>
+    <button id="stopBtn" disabled>⏹ Stop</button>
+
+    <div style="margin-top:12px">Status: <span id="badge" class="badge idle">IDLE</span></div>
+
+    <div class="stats">
+      <div class="stat"><span>Latitude</span><strong id="lat">-</strong></div>
+      <div class="stat"><span>Longitude</span><strong id="lng">-</strong></div>
+      <div class="stat"><span>Speed (km/h)</span><strong id="spd">-</strong></div>
+      <div class="stat"><span>Sent</span><strong id="count">0</strong></div>
+    </div>
+
+    <div id="log">Ready.</div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const API_BASE = window.location.origin;  // 🔥 आपोआप Pinggy URL घेईल
+    $("apiLabel").innerText = API_BASE;
+
+    let watchId = null, lastSent = 0, count = 0;
+
+    function log(m) { $("log").innerText = m; }
+    function setLive(on) {
+      $("badge").className = "badge " + (on ? "live" : "idle");
+      $("badge").innerText = on ? "● LIVE GPS" : "IDLE";
+    }
+
+    $("startBtn").onclick = () => {
+      const busId = parseInt($("busId").value, 10);
+      const tripRaw = $("tripId").value.trim();
+      const tripId = tripRaw ? parseInt(tripRaw, 10) : null;
+
+      if (!busId) return alert("Bus ID टाका");
+      if (!navigator.geolocation) return alert("Geolocation नाही");
+      if (!window.isSecureContext) return alert("HTTPS लिंक वापरा");
+
+      $("startBtn").disabled = true;
+      $("stopBtn").disabled = false;
+      setLive(true);
+      log("Location permission मागत आहे... Allow द्या.");
+
+      watchId = navigator.geolocation.watchPosition(async (pos) => {
+        const now = Date.now();
+        if (now - lastSent < 5000) return; // दर 5 सेकंदाला
+        lastSent = now;
+
+        const c = pos.coords;
+        const speed = c.speed != null ? c.speed * 3.6 : 0;
+
+        $("lat").innerText = c.latitude.toFixed(6);
+        $("lng").innerText = c.longitude.toFixed(6);
+        $("spd").innerText = speed.toFixed(1);
+
+        const payload = {
+          bus_id: busId,
+          trip_id: tripId,
+          latitude: c.latitude,
+          longitude: c.longitude,
+          speed_kmh: Number(speed.toFixed(1)),
+          recorded_at: new Date().toISOString(),
+          source: "LIVE_GPS"
+        };
+
+        try {
+          const res = await fetch(`${API_BASE}/api/bus-locations/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            count++;
+            $("count").innerText = count;
+            log("✅ GPS sent — " + new Date().toLocaleTimeString());
+          } else {
+            const e = await res.json().catch(() => ({}));
+            log(`⚠️ ${res.status}: ${e.detail || "Server Error"}`);
+          }
+        } catch (err) {
+          log("❌ Network Error — pinggy टनल चालू आहे का?");
+        }
+      }, (err) => {
+        log("❌ GPS Error: " + err.message);
+      }, {
+        enableHighAccuracy: true,
+        maximumAge: 2000,
+        timeout: 10000
+      });
+    };
+
+    $("stopBtn").onclick = () => {
+      if (watchId != null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      setLive(false);
+      log("Stopped");
+      $("startBtn").disabled = false;
+      $("stopBtn").disabled = true;
+    };
+  </script>
+</body>
 </html>
